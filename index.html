@@ -98,6 +98,10 @@
         <span class="info-value" id="file-size">Đang kiểm tra...</span>
       </div>
       <div class="info-row">
+        <span class="info-label">Chất lượng nhạc:</span>
+        <span class="info-value" id="bitrate">Đang tính...</span>
+      </div>
+      <div class="info-row">
         <span class="info-label">Giờ hiện tại:</span>
         <span class="info-value" id="clock">--:--:--</span>
       </div>
@@ -122,8 +126,12 @@
     var statusText = document.getElementById('status');
     var fileNameText = document.getElementById('file-name');
     var fileSizeText = document.getElementById('file-size');
+    var bitrateText = document.getElementById('bitrate');
     var clockText = document.getElementById('clock');
     var weatherText = document.getElementById('weather');
+
+    var fileSizeBytes = null;
+    var fileSizeBlocked = false;
 
     function togglePlay() {
       if (player.paused) {
@@ -141,8 +149,10 @@
 
     player.onerror = function() {
       statusText.innerHTML = 'Lỗi tải file! Kiểm tra lại ID hoặc quyền chia sẻ Drive.';
+      bitrateText.innerHTML = 'Không xác định';
     };
 
+    // --- TÊN FILE, DUNG LƯỢNG & CHẤT LƯỢNG KBPS ---
     function getFileNameFromUrl(url) {
       if (!url) return 'Không rõ';
       var cleanUrl = url.split('?')[0].split('#')[0];
@@ -157,12 +167,84 @@
 
     function formatFileSize(bytes) {
       if (typeof bytes !== 'number' || isNaN(bytes) || bytes <= 0) {
-        return 'Không xác định';
+        return null;
       }
       if (bytes < 1024) return bytes + ' B';
       if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
       if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
       return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    }
+
+    function updateBitrate() {
+      var duration = player.duration;
+      if (typeof fileSizeBytes === 'number' && !isNaN(fileSizeBytes) && fileSizeBytes > 0) {
+        if (typeof duration === 'number' && !isNaN(duration) && isFinite(duration) && duration > 0) {
+          var kbps = Math.round((fileSizeBytes * 8) / (duration * 1000));
+          bitrateText.innerHTML = kbps + ' Kbps';
+          return;
+        }
+        bitrateText.innerHTML = 'Đang đọc thời lượng...';
+        return;
+      }
+
+      if (fileSizeBlocked) {
+        bitrateText.innerHTML = 'Không rõ (bị chặn CORS)';
+      } else {
+        bitrateText.innerHTML = 'Đang tính...';
+      }
+    }
+
+    function onFileSizeResolved(bytes) {
+      var formatted = formatFileSize(bytes);
+      if (formatted) {
+        fileSizeBytes = bytes;
+        fileSizeBlocked = false;
+        fileSizeText.innerHTML = formatted;
+      } else {
+        fileSizeBytes = null;
+        fileSizeBlocked = true;
+        fileSizeText.innerHTML = 'Bị server chặn CORS';
+      }
+      updateBitrate();
+    }
+
+    function parseBytesFromHeaders(xhr) {
+      if (!xhr) return NaN;
+      var lenHeader = xhr.getResponseHeader('Content-Length');
+      if (lenHeader) {
+        var bytes = parseInt(lenHeader, 10);
+        if (!isNaN(bytes) && bytes > 0) return bytes;
+      }
+      var rangeHeader = xhr.getResponseHeader('Content-Range');
+      if (rangeHeader) {
+        var match = rangeHeader.match(/\/(\d+)$/);
+        if (match && match[1]) {
+          var totalBytes = parseInt(match[1], 10);
+          if (!isNaN(totalBytes) && totalBytes > 0) return totalBytes;
+        }
+      }
+      return NaN;
+    }
+
+    function fetchSizeByRange(url) {
+      try {
+        var xhrRange = new XMLHttpRequest();
+        xhrRange.open('GET', url, true);
+        xhrRange.setRequestHeader('Range', 'bytes=0-0');
+        xhrRange.onreadystatechange = function() {
+          if (xhrRange.readyState === 4) {
+            var bytes = parseBytesFromHeaders(xhrRange);
+            try { xhrRange.abort(); } catch (e) {}
+            onFileSizeResolved(bytes);
+          }
+        };
+        xhrRange.onerror = function() {
+          onFileSizeResolved(NaN);
+        };
+        xhrRange.send();
+      } catch (e) {
+        onFileSizeResolved(NaN);
+      }
     }
 
     function updateFileInfo() {
@@ -171,32 +253,36 @@
 
       if (!src || !window.XMLHttpRequest) {
         fileSizeText.innerHTML = 'Không xác định';
+        bitrateText.innerHTML = 'Không xác định';
         return;
       }
 
       try {
-        var xhr = new XMLHttpRequest();
-        xhr.open('HEAD', src, true);
-        xhr.onreadystatechange = function() {
-          if (xhr.readyState === 4) {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              var lenHeader = xhr.getResponseHeader('Content-Length');
-              var bytes = lenHeader ? parseInt(lenHeader, 10) : NaN;
-              fileSizeText.innerHTML = formatFileSize(bytes);
+        var xhrHead = new XMLHttpRequest();
+        xhrHead.open('HEAD', src, true);
+        xhrHead.onreadystatechange = function() {
+          if (xhrHead.readyState === 4) {
+            var bytes = parseBytesFromHeaders(xhrHead);
+            if (!isNaN(bytes) && bytes > 0) {
+              onFileSizeResolved(bytes);
             } else {
-              fileSizeText.innerHTML = 'Không lấy được dung lượng';
+              fetchSizeByRange(src);
             }
           }
         };
-        xhr.onerror = function() {
-          fileSizeText.innerHTML = 'Không lấy được dung lượng';
+        xhrHead.onerror = function() {
+          fetchSizeByRange(src);
         };
-        xhr.send();
+        xhrHead.send();
       } catch (e) {
-        fileSizeText.innerHTML = 'Không lấy được dung lượng';
+        fetchSizeByRange(src);
       }
     }
 
+    player.addEventListener('loadedmetadata', updateBitrate);
+    player.addEventListener('durationchange', updateBitrate);
+
+    // --- CẬP NHẬT GIỜ HIỆN TẠI ---
     function pad2(n) {
       return n < 10 ? '0' + n : '' + n;
     }
@@ -213,6 +299,7 @@
       clockText.innerHTML = hours + ':' + minutes + ':' + seconds + ' - ' + day + '/' + month + '/' + year;
     }
 
+    // --- THỜI TIẾT CỐ ĐỊNH CHŨ, BẮC NINH ---
     function getWeatherDescription(code) {
       if (code === 0) return 'Trời quang';
       if (code === 1 || code === 2) return 'Ít mây';
@@ -239,43 +326,4 @@
     function updateWeather() {
       var lat = 21.3789;
       var lon = 106.5614;
-      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code&timezone=Asia%2FBangkok';
-
-      if (window.XMLHttpRequest) {
-        try {
-          var xhr = new XMLHttpRequest();
-          xhr.open('GET', url, true);
-          xhr.onreadystatechange = function() {
-            if (xhr.readyState === 4) {
-              if (xhr.status === 200) {
-                try {
-                  var data = JSON.parse(xhr.responseText);
-                  renderWeatherData(data);
-                } catch (e) {
-                  weatherText.innerHTML = 'Lỗi đọc dữ liệu thời tiết';
-                }
-              } else {
-                weatherText.innerHTML = 'Không tải được thời tiết';
-              }
-            }
-          };
-          xhr.onerror = function() {
-            weatherText.innerHTML = 'Không tải được thời tiết';
-          };
-          xhr.send();
-        } catch (e) {
-          weatherText.innerHTML = 'Không tải được thời tiết';
-        }
-      }
-    }
-
-    updateFileInfo();
-
-    updateClock();
-    setInterval(updateClock, 1000);
-
-    updateWeather();
-    setInterval(updateWeather, 900000);
-  </script>
-</body>
-</html>
+      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat +
