@@ -60,6 +60,53 @@
       text-align: right;
       word-break: break-word;
     }
+    .custom-box {
+      background: #242424;
+      border: 1px solid #3a3a3a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 20px;
+      text-align: left;
+    }
+    .custom-label {
+      display: block;
+      font-size: 13px;
+      color: #bbbbbb;
+      margin-bottom: 8px;
+    }
+    .url-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      font-size: 14px;
+      color: #ffffff;
+      background-color: #141414;
+      border: 1px solid #444;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    .sub-btn-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+    .btn-small {
+      width: 48.5%;
+      padding: 10px 0;
+      font-size: 14px;
+      font-weight: bold;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-apply {
+      background-color: #ef6c00;
+    }
+    .btn-reset {
+      background-color: #455a64;
+    }
     audio {
       width: 100%;
       height: 50px;
@@ -111,17 +158,29 @@
       </div>
     </div>
 
+    <div class="custom-box">
+      <label class="custom-label" for="custom-url">Dán link MP3 để đổi bài ngay:</label>
+      <input id="custom-url" class="url-input" type="url" placeholder="https://.../bai-hat.mp3">
+      <div class="sub-btn-row">
+        <button type="button" class="btn-small btn-apply" onclick="applyCustomUrl()">Cập nhật link</button>
+        <button type="button" class="btn-small btn-reset" onclick="resetDefaultUrl()">Về link mặc định</button>
+      </div>
+    </div>
+
     <!-- THAY MA_ID_FILE BẰNG ID FILE MP3 GOOGLE DRIVE CỦA BẠN -->
     <audio id="player" controls preload="metadata" loop
-      src="https://proxy.savevids.net/downloads/8f830627-e0f6-44a6-8fb0-a00016f9566c/TUY%E1%BB%82N%20T%E1%BA%ACP%20NH%E1%BA%A0C%20T%C3%8CNH%20ACOUSTIC%20M%E1%BB%98C%20SAN%20M%E1%BB%98C%20SAN%20OFFICIAL%20VIDEO.mp3">
+      src="https://w2.savevids.net/downloads/49ffc13e-4f81-477b-886c-bd1b59fc75eb/Th%E1%BA%A5m%20Tho%C3%A1t%20Cha%20Cha%20Cha%20Hot%20Tiktok%20Version%20C%E1%BB%B1c%20Ch%C3%A1y%20B%C3%A0n%20Tay%20Ta%20N%E1%BA%AFm%20Ch%E1%BA%B7t%20B%C3%A0n%20Tay.mp3">
       Trình duyệt không hỗ trợ phát audio.
     </audio>
 
-    <button class="btn" onclick="togglePlay()">Phát / Tạm dừng</button>
-    <button class="btn btn-reload" onclick="reloadTrack()">Tải lại bài mới</button>
+    <button type="button" class="btn" onclick="togglePlay()">Phát / Tạm dừng</button>
+    <button type="button" class="btn btn-reload" onclick="reloadTrack()">Tải lại bài mới</button>
   </div>
 
   <script>
+    var STORAGE_KEY = 'mp3_ios9_custom_url_v1';
+    var DEFAULT_SRC = 'https://w2.savevids.net/downloads/49ffc13e-4f81-477b-886c-bd1b59fc75eb/Th%E1%BA%A5m%20Tho%C3%A1t%20Cha%20Cha%20Cha%20Hot%20Tiktok%20Version%20C%E1%BB%B1c%20Ch%C3%A1y%20B%C3%A0n%20Tay%20Ta%20N%E1%BA%AFm%20Ch%E1%BA%B7t%20B%C3%A0n%20Tay.mp3';
+
     var player = document.getElementById('player');
     var statusText = document.getElementById('status');
     var fileNameText = document.getElementById('file-name');
@@ -129,24 +188,32 @@
     var tetCountdownText = document.getElementById('tet-countdown');
     var clockText = document.getElementById('clock');
     var weatherText = document.getElementById('weather');
+    var urlInput = document.getElementById('custom-url');
 
-    function togglePlay() {
-      if (player.paused) {
-        player.play();
-        statusText.innerHTML = 'Đang phát...';
-      } else {
-        player.pause();
-        statusText.innerHTML = 'Đã tạm dừng';
-      }
+    function safeGetStorage(key) {
+      try {
+        if (window.localStorage) {
+          return window.localStorage.getItem(key);
+        }
+      } catch (e) {}
+      return null;
     }
 
-    function reloadTrack() {
-      window.location.reload(true);
+    function safeSetStorage(key, val) {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem(key, val);
+        }
+      } catch (e) {}
     }
 
-    player.onerror = function() {
-      statusText.innerHTML = 'Lỗi tải file! Kiểm tra lại ID hoặc quyền chia sẻ Drive.';
-    };
+    function safeRemoveStorage(key) {
+      try {
+        if (window.localStorage) {
+          window.localStorage.removeItem(key);
+        }
+      } catch (e) {}
+    }
 
     // --- TÊN FILE ---
     function getFileNameFromUrl(url) {
@@ -160,6 +227,67 @@
         return rawName;
       }
     }
+
+    function setAudioSource(newUrl, autoPlay) {
+      var targetUrl = (newUrl && newUrl.replace(/^\s+|\s+$/g, '')) || DEFAULT_SRC;
+      player.setAttribute('src', targetUrl);
+      player.load();
+      fileNameText.innerHTML = getFileNameFromUrl(targetUrl);
+      urlInput.value = targetUrl;
+      statusText.innerHTML = 'Đã tải link mới';
+
+      if (autoPlay) {
+        try {
+          var playPromise = player.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise.then(function() {
+              statusText.innerHTML = 'Đang phát...';
+            }).catch(function() {});
+          } else {
+            statusText.innerHTML = 'Đang phát...';
+          }
+        } catch (e) {}
+      }
+    }
+
+    function applyCustomUrl() {
+      var raw = urlInput.value ? urlInput.value.replace(/^\s+|\s+$/g, '') : '';
+      if (!raw) {
+        statusText.innerHTML = 'Vui lòng dán link MP3 trước!';
+        return;
+      }
+      if (!/^https?:\/\//i.test(raw)) {
+        statusText.innerHTML = 'Link phải bắt đầu bằng http:// hoặc https://';
+        return;
+      }
+      safeSetStorage(STORAGE_KEY, raw);
+      setAudioSource(raw, true);
+    }
+
+    function resetDefaultUrl() {
+      safeRemoveStorage(STORAGE_KEY);
+      setAudioSource(DEFAULT_SRC, false);
+      statusText.innerHTML = 'Đã về link mặc định';
+    }
+
+    function togglePlay() {
+      if (player.paused) {
+        player.play();
+        statusText.innerHTML = 'Đang phát...';
+      } else {
+        player.pause();
+        statusText.innerHTML = 'Đã tạm dừng';
+      }
+    }
+
+    function reloadTrack() {
+      player.load();
+      statusText.innerHTML = 'Đang tải lại bài...';
+    }
+
+    player.onerror = function() {
+      statusText.innerHTML = 'Lỗi tải file! Kiểm tra lại link hoặc quyền truy cập.';
+    };
 
     // --- THUẬT TOÁN ÂM LỊCH VIỆT NAM (MÚI GIỜ +7) ---
     var PI = Math.PI;
@@ -435,8 +563,8 @@
       }
     }
 
-    var currentSrc = player.getAttribute('src') || player.currentSrc || '';
-    fileNameText.innerHTML = getFileNameFromUrl(currentSrc);
+    var savedUrl = safeGetStorage(STORAGE_KEY);
+    setAudioSource(savedUrl || DEFAULT_SRC, false);
 
     updateLunarAndTet();
     setInterval(updateLunarAndTet, 60000);
