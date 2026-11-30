@@ -193,6 +193,10 @@
     var weatherText = document.getElementById('weather');
     var urlInput = document.getElementById('custom-url');
 
+    function trimStr(str) {
+      return (str || '').replace(/^\s+|\s+$/g, '');
+    }
+
     function getFileNameFromUrl(url) {
       if (!url) return 'Không rõ';
       var cleanUrl = url.split('?')[0].split('#')[0];
@@ -205,4 +209,19 @@
       }
     }
 
-    function
+    function safePlayAudio() {
+      try {
+        player.play();
+        statusText.innerHTML = 'Đang phát...';
+      } catch (e) {
+        statusText.innerHTML = 'Bấm nút Play trên trình phát để nghe';
+      }
+    }
+
+    function applyAudioSrc(newUrl, autoPlay, statusMsg) {
+      var targetUrl = trimStr(newUrl) || DEFAULT_SRC;
+      var currentAttr = trimStr(player.getAttribute('src') || '');
+
+      fileNameText.innerHTML = getFileNameFromUrl(targetUrl);
+      urlInput.value = targetUrl;
+      if (statusMsg
