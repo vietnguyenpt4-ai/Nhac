@@ -230,6 +230,7 @@
       try {
         var xhrRange = new XMLHttpRequest();
         xhrRange.open('GET', url, true);
+        xhrRange.timeout = 8000;
         xhrRange.setRequestHeader('Range', 'bytes=0-0');
         xhrRange.onreadystatechange = function() {
           if (xhrRange.readyState === 4) {
@@ -239,6 +240,9 @@
           }
         };
         xhrRange.onerror = function() {
+          onFileSizeResolved(NaN);
+        };
+        xhrRange.ontimeout = function() {
           onFileSizeResolved(NaN);
         };
         xhrRange.send();
@@ -260,6 +264,7 @@
       try {
         var xhrHead = new XMLHttpRequest();
         xhrHead.open('HEAD', src, true);
+        xhrHead.timeout = 8000;
         xhrHead.onreadystatechange = function() {
           if (xhrHead.readyState === 4) {
             var bytes = parseBytesFromHeaders(xhrHead);
@@ -271,6 +276,9 @@
           }
         };
         xhrHead.onerror = function() {
+          fetchSizeByRange(src);
+        };
+        xhrHead.ontimeout = function() {
           fetchSizeByRange(src);
         };
         xhrHead.send();
@@ -326,4 +334,48 @@
     function updateWeather() {
       var lat = 21.3789;
       var lon = 106.5614;
-      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat +
+      var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current=temperature_2m,weather_code&timezone=Asia%2FBangkok';
+
+      if (window.XMLHttpRequest) {
+        try {
+          var xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          xhr.timeout = 8000;
+          xhr.onreadystatechange = function() {
+            if (xhr.readyState === 4) {
+              if (xhr.status === 200) {
+                try {
+                  var data = JSON.parse(xhr.responseText);
+                  renderWeatherData(data);
+                } catch (e) {
+                  weatherText.innerHTML = 'Lỗi đọc dữ liệu thời tiết';
+                }
+              } else {
+                weatherText.innerHTML = 'Không tải được thời tiết';
+              }
+            }
+          };
+          xhr.onerror = function() {
+            weatherText.innerHTML = 'Không tải được thời tiết';
+          };
+          xhr.ontimeout = function() {
+            weatherText.innerHTML = 'Không tải được thời tiết';
+          };
+          xhr.send();
+        } catch (e) {
+          weatherText.innerHTML = 'Không tải được thời tiết';
+        }
+      }
+    }
+
+    updateFileInfo();
+    updateBitrate();
+
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    updateWeather();
+    setInterval(updateWeather, 900000);
+  </script>
+</body>
+</html>
