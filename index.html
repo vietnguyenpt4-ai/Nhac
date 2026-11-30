@@ -1,5 +1,102 @@
 <!DOCTYPE html>
 <html lang="vi">
+  (function() {
+  var infoBox = document.querySelector ? document.querySelector('.info-box') : null;
+  if (!infoBox) {
+    var divs = document.getElementsByTagName('div');
+    for (var i = 0; i < divs.length; i++) {
+      if (divs[i].className === 'info-box') {
+        infoBox = divs[i];
+        break;
+      }
+    }
+  }
+
+  function ensureRow(id, label, defaultText) {
+    var el = document.getElementById(id);
+    if (!el && infoBox) {
+      var row = document.createElement('div');
+      row.className = 'info-row';
+      row.innerHTML = '<span class="info-label">' + label + '</span><span class="info-value" id="' + id + '">' + defaultText + '</span>';
+      infoBox.appendChild(row);
+      el = document.getElementById(id);
+    }
+    return el;
+  }
+
+  var btcEl = ensureRow('btc-price', 'Bitcoin (Binance):', 'Đang tải...');
+  var goldEl = ensureRow('gold-price', 'Giá vàng:', 'Đang tải...');
+
+  function fmtUsd(val) {
+    var n = parseFloat(val);
+    if (isNaN(n)) return val;
+    if (n >= 100) return '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return '$' + n.toFixed(2);
+  }
+
+  function fetchBinancePrice(symbol, onSuccess, onFail) {
+    if (!window.XMLHttpRequest) { onFail('Không hỗ trợ XHR'); return; }
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', 'https://api.binance.com/api/v3/ticker/price?symbol=' + symbol, true);
+      xhr.timeout = 8000;
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          if (xhr.status === 200) {
+            try {
+              var d = JSON.parse(xhr.responseText);
+              if (d && d.price) onSuccess(d.price);
+              else onFail('Không có dữ liệu');
+            } catch (e) { onFail('Lỗi đọc dữ liệu'); }
+          } else { onFail('Lỗi (' + xhr.status + ')'); }
+        }
+      };
+      xhr.onerror = function() { onFail('Lỗi mạng'); };
+      xhr.ontimeout = function() { onFail('Hết thời gian'); };
+      xhr.send();
+    } catch (e) { onFail('Lỗi kết nối'); }
+  }
+
+  function updateBtc() {
+    fetchBinancePrice('BTCUSDT', function(p) {
+      if (btcEl) btcEl.innerHTML = fmtUsd(p);
+    }, function(err) {
+      if (btcEl) btcEl.innerHTML = err;
+    });
+  }
+
+  function updateGold() {
+    fetchBinancePrice('PAXGUSDT', function(p) {
+      if (goldEl) goldEl.innerHTML = fmtUsd(p) + '/oz (PAXG)';
+    }, function() {
+      if (!window.XMLHttpRequest) { if (goldEl) goldEl.innerHTML = 'Không tải được'; return; }
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', 'https://api.coinbase.com/v2/prices/PAXG-USD/spot', true);
+        xhr.timeout = 8000;
+        xhr.onreadystatechange = function() {
+          if (xhr.readyState === 4 && goldEl) {
+            if (xhr.status === 200) {
+              try {
+                var j = JSON.parse(xhr.responseText);
+                goldEl.innerHTML = (j && j.data && j.data.amount) ? (fmtUsd(j.data.amount) + '/oz') : 'Không có dữ liệu';
+              } catch (e) { goldEl.innerHTML = 'Lỗi đọc vàng'; }
+            } else { goldEl.innerHTML = 'Không tải được vàng'; }
+          }
+        };
+        xhr.onerror = function() { if (goldEl) goldEl.innerHTML = 'Lỗi mạng vàng'; };
+        xhr.ontimeout = function() { if (goldEl) goldEl.innerHTML = 'Hết thời gian vàng'; };
+        xhr.send();
+      } catch (e) { if (goldEl) goldEl.innerHTML = 'Lỗi tải vàng'; }
+    });
+  }
+
+  updateBtc();
+  setInterval(updateBtc, 30000);
+  updateGold();
+  setInterval(updateGold, 60000);
+})();
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
